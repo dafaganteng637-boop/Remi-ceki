@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Remi Ceki</title>
+<style>
+body{margin:0;min-height:100vh;background:#14544a;color:#fff8e7;font:16px system-ui,sans-serif;text-align:center}
+main{max-width:640px;margin:auto;padding:16px}
+h1{font:700 2.4rem Georgia,serif;margin:12px 0}
+input,button{font:inherit;padding:12px 16px;margin:4px;border-radius:8px;border:0}
+button{background:#f2c14e;color:#222;font-weight:700;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+.card{width:58px;height:84px;padding:0;background:#fff;color:#1b1b1b;font:700 1.25rem Georgia,serif;border:3px solid transparent}
+.card.red{color:#c0262d}.card.sel{border-color:#f2c14e;transform:translateY(-10px)}
+.card:disabled{opacity:1}
+#msg{min-height:1.4em;color:#ffd5d5}
+</style>
+<main>
+<h1>Remi Ceki</h1>
+<div id="app"></div>
+<p id="msg" role="alert"></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const R = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'], S = ['♠','♥','♣','♦'];
+const esc = s => s.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+let session = JSON.parse(sessionStorage.getItem('ceki') || 'null'), state, selected = null, last = '', busy = false;
+
+async function api(action, extra = {}) {
+  if (action !== 'state') { if (busy) return; busy = true; $('msg').textContent = ''; }
+  try {
+    const r = await fetch('/api/game', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...session, ...extra }) });
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    if (d.token) { session = { code: d.code, token: d.token }; sessionStorage.setItem('ceki', JSON.stringify(session)); }
+    state = d;
+    if (action !== 'state') selected = null;
+    render();
+  } catch (e) { $('msg').textContent = e.message; }
+  finally { if (action !== 'state') busy = false; }
+}
+const card = (c, attr = '') => `<button class="card ${Math.floor(c / 13) % 2 ? 'red' : ''} ${c === selected ? 'sel' : ''}" ${attr}>${R[c % 13]}<br>${S[Math.floor(c / 13)]}${state.joker !== null && c % 13 === state.joker % 13 ? '★' : ''}</button>`;
+
+function render(force) {
+  const json = JSON.stringify(state);
+  if (!force && json === last) return;
+  last = json;
+  const s = state, mine = s.started && s.winner === null && s.turn === s.me;
+  let h = `<p>Kode room: <b>${s.code}</b></p><p>${s.players.map((p, i) => `${s.turn === i && s.started ? '▶ ' : ''}${esc(p.name)}${i === s.me ? ' (kamu)' : ''}: ${p.count} kartu, skor ${p.score}`).join('<br>')}</p>`;
+  if (s.joker !== null) h += `<p>Joker ronde ini: semua <b>${R[s.joker % 13]}</b> (★)</p>`;
+  if (s.winner !== null) {
+    h += `<h2>${esc(s.players[s.winner].name)} menang!</h2>` + s.players.map(p => `<p>${esc(p.name)}<br>${p.hand.map(c => card(c, 'disabled')).join(' ')}</p>`).join('');
+  }
+  if (!s.started || s.winner !== null) {
+    h += s.me === 0 ? `<button onclick="api('start')">Bagikan kartu</button>` : '<p>Menunggu pembuat room membagikan kartu.</p>';
+  } else {
+    h += `<p>${mine ? (s.drawn ? 'Pilih kartu, lalu buang.' : 'Giliranmu, ambil kartu.') : 'Menunggu lawan.'}</p>
+    <button onclick="api('draw')" ${mine && !s.drawn ? '' : 'disabled'}>Ambil dek (${s.deck})</button>
+    <p>Buangan</p>${s.top === null ? '<p>Kosong</p>' : card(s.top, `onclick="api('take')" ${mine && !s.drawn ? '' : 'disabled'}`)}
+    <p>Kartumu</p>${[...s.hand].sort((a, b) => a - b).map(c => card(c, `onclick="pick(${c})"`)).join(' ')}
+    <p><button onclick="api('discard',{card:selected})" ${mine && s.drawn && selected !== null ? '' : 'disabled'}>Buang</button>
+    <button onclick="api('win',{card:selected})" ${mine && s.drawn && selected !== null ? '' : 'disabled'}>Tutup (menang)</button></p>`;
+  }
+  $('app').innerHTML = h;
+}
+function pick(c) { selected = c; render(true); }
+function enter(action) { session = null; api(action, { name: $('name').value, code: $('code').value.trim() }); }
+
+if (session) api('state');
+else $('app').innerHTML = `<input id="name" placeholder="Nama kamu" maxlength="16"><br>
+<button onclick="enter('create')">Buat room</button><br>
+<input id="code" placeholder="Kode room" maxlength="6">
+<button onclick="enter('join')">Gabung</button>`;
+setInterval(() => { if (session && !busy && !document.hidden) api('state'); }, 2000);
+</script>
+</html>
