@@ -43,7 +43,7 @@ function deal(g) {
 }
 function view(g, me) {
   return {
-    code: g.code, me, joker: g.joker ?? null, turn: g.turn, drawn: g.drawn, winner: g.winner, started: !!g.deck,
+    code: g.code, me, joker: g.joker ?? null, turn: g.turn, drawn: g.drawn, winner: winner: g.winner ?? null, started: !!g.deck,
     deck: g.deck?.length || 0, top: g.pile?.at(-1) ?? null, hand: g.players[me].hand,
     players: g.players.map(p => ({ name: p.name, count: p.hand.length, score: p.score || 0, hand: g.winner !== null ? p.hand : null }))
   };
